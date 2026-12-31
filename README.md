@@ -6,7 +6,8 @@ It sends the motor board the same signal the display does, over [ESPHome](https:
 start, stop and speed controls, plus the belt's speed, its state and the magnet. It runs on Thread, with Wi-Fi off,
 and updates over the air.
 
-**Status:** the signal matches scope captures of the original display. It hasn't driven a motor board yet.
+**Status:** it works. An ESP32-C6 powered from the treadmill's own 5 V runs the belt from Home Assistant over Thread.
+Updates over the air, and what the belt does when the signal stops, haven't been tested yet.
 
 ## Protocol
 
@@ -29,6 +30,8 @@ extra idle between them, so one goes out about every 120 ms.
 
 - **Stop button:** the display goes to `05` and drops the speed by 1 km/h per second.
 - **Magnet pulled while running:** it goes straight to `04` with speed 0.
+
+The motor board needs no start-up sequence: it accepts `01` frames from power-on, then `03` when the belt starts.
 
 Not known:
 
@@ -74,8 +77,8 @@ For an ESP32-C6-DevKitC-1, one 2N2222 and two 10k resistors. The three pins sit 
   the belt stops.
 - It isn't known whether the treadmill's low-voltage side is isolated from the mains. Until you've measured it, treat
   the board as live while the treadmill is plugged in: put it in a plastic box and don't touch or probe it.
-- If the data wire idles well under 4 V with the treadmill connected, add more 10k resistors beside the one from 5V to
-  the collector. Four make 2.5k.
+- The build that works has three 10k resistors side by side from 5V to the collector. One may be enough, but it hasn't
+  been tried with the belt running.
 
 A 74AHCT125 powered from 5 V works in place of the transistor: set `data_inverted` to `"false"` and add 10k from pin 3
 to 3V3, so that the line stays high while the board boots.
@@ -90,6 +93,9 @@ esphome run treadmill.yaml
 
 Home Assistant should then discover it and ask for the API key. Later updates use the same command without USB, from a
 computer that can reach the Thread network through the border router.
+
+If the board keeps restarting on USB as the Thread radio starts, with "Brownout detector was triggered" in the log, the
+USB port is too weak. Skip the hub and plug straight into the computer.
 
 To check it before it goes near the treadmill, bridge pin 2 to G in place of the magnet switch and put a scope on
 pin 3. It shows the frames upside down, because the transistor inverts them.
