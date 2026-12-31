@@ -1,0 +1,120 @@
+substitutions:
+  # GPIO high pulls the treadmill's line low through a transistor. With a 74AHCT125, set this to "false".
+  data_inverted: "true"
+  max_speed: "6.0"  # km/h, up to 10
+
+esphome:
+  name: treadmill
+  friendly_name: Treadmill
+
+esp32:
+  board: esp32-c6-devkitc-1
+  variant: esp32c6
+  framework:
+    type: esp-idf
+
+logger:
+
+network:
+  enable_ipv6: true
+
+# Thread only. There is no wifi: section, so Wi-Fi stays off.
+openthread:
+  device_type: MTD
+  tlv: !secret thread_tlv
+
+api:
+  encryption:
+    key: !secret api_key
+  reboot_timeout: 0s  # the default restarts the board after 15 minutes without Home Assistant
+
+safe_mode:  # after repeated failed boots, starts with updates only
+
+ota:
+  - platform: esphome
+    encryption:  # uses the api key
+
+external_components:
+  - source:
+      type: local
+      path: components
+
+confidence_power_trac:
+  id: treadmill
+  data_pin:
+    number: GPIO3
+    inverted: ${data_inverted}
+  magnet_pin:
+    number: GPIO2
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  max_speed: ${max_speed}
+  connection_timeout: 10s
+  on_change:
+    - component.update: target_speed
+    - component.update: belt_speed
+    - component.update: belt_state
+
+button:
+  - platform: template
+    name: Start
+    icon: mdi:play
+    on_press:
+      - lambda: id(treadmill).start();
+  - platform: template
+    name: Stop
+    icon: mdi:stop
+    on_press:
+      - lambda: id(treadmill).stop();
+
+number:
+  - platform: template
+    id: target_speed
+    name: Speed
+    icon: mdi:speedometer
+    device_class: speed
+    unit_of_measurement: km/h
+    min_value: 1.0
+    max_value: ${max_speed}
+    step: 0.1
+    update_interval: never
+    lambda: return id(treadmill).target();
+    set_action:
+      - lambda: id(treadmill).set_target(x);
+
+sensor:
+  - platform: template
+    id: belt_speed
+    name: Belt speed
+    device_class: speed
+    unit_of_measurement: km/h
+    accuracy_decimals: 1
+    update_interval: never
+    lambda: return id(treadmill).speed();
+
+text_sensor:
+  - platform: template
+    id: belt_state
+    name: State
+    icon: mdi:walk
+    update_interval: never
+    lambda: return {id(treadmill).state()};
+
+binary_sensor:
+  - platform: template
+    name: Magnet
+    lambda: return id(treadmill).magnet_on();
+  # The board's BOOT button also stops the belt.
+  - platform: gpio
+    id: stop_button
+    pin:
+      number: GPIO9
+      inverted: true
+      ignore_strapping_warning: true
+      mode:
+        input: true
+        pullup: true
+    on_press:
+      - lambda: id(treadmill).stop();
